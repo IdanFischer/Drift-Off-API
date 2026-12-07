@@ -1,0 +1,47 @@
+# Drift API
+
+The backend for Drift, a sleep tracker that turns good sleep habits into a game. This is the ASP.NET Core Web API and its PostgreSQL database. The web app lives in its own repository (Drift-Off-web) and talks to this API over REST/JSON.
+
+## Stack
+
+| Layer | Tech | Why |
+| --- | --- | --- |
+| API | ASP.NET Core 10 Web API, C# | Strongly typed service with all the rules (validation, scoring) in one tested place. |
+| Database | PostgreSQL 17 via Entity Framework Core 10 | Standard SQL, free to run and host; schema changes live in versioned migrations. |
+| Contract | OpenAPI | The web app generates its request and response types from `/openapi/v1.json`, so a renamed field fails its build. |
+
+## Run it locally
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Docker](https://www.docker.com/).
+
+```bash
+# 1. Database
+docker compose up -d
+
+# 2. API on http://localhost:5080 (applies migrations and seeds a demo user on start)
+dotnet run --project Drift.Api
+```
+
+Interactive API docs are at http://localhost:5080/scalar while the API runs in Development.
+
+## Project layout
+
+```
+Drift.Core/            Entities and pure sleep logic (time zones, goal checks, validation). No framework code.
+Drift.Infrastructure/  EF Core DbContext, seed data and migrations.
+Drift.Api/             Controllers, request/response contracts, startup.
+Drift.Tests/           xUnit: unit tests for the sleep rules and in-memory API tests.
+```
+
+## Design decisions
+
+- **Times are stored as UTC instants plus the "night of" date.** The client sends local clock times; the API converts them with the user's time zone, so a 1 AM bedtime still counts for the evening before and nights across a daylight-saving change have their real length.
+- **Goals are versioned, not edited.** Changing a goal adds a row, so old nights are always judged against the goal you had then.
+- **One log per night is enforced twice:** by the API (a friendly 409) and by a unique index (in case of a race).
+- **The sleep rules live in `Drift.Core`** with no database or web dependencies, which makes them fast to unit test.
+
+## Tests
+
+```bash
+dotnet test          # unit + API tests
+```
