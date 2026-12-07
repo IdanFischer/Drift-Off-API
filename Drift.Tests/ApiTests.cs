@@ -96,4 +96,58 @@ public class ApiTests
 
         Assert.Equal(["2026-11-25", "2026-11-20"], list!.Select(l => l.NightOf.ToString("yyyy-MM-dd")));
     }
+
+    [Fact]
+    public async Task A_night_can_be_read_edited_and_deleted_by_its_date()
+    {
+        await using var app = new DriftApiFactory();
+        var http = app.CreateClient();
+        (await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-20", "23:00", "06:30"))).EnsureSuccessStatusCode();
+
+        var fetched = await http.GetFromJsonAsync<SleepLogResponse>("/api/sleep-logs/2026-11-20");
+        Assert.Equal(450, fetched!.DurationMinutes);
+
+        var edited = await http.PutAsJsonAsync("/api/sleep-logs/2026-11-20", new { bedtime = "22:30", wakeTime = "07:00" });
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(510, (await edited.Content.ReadFromJsonAsync<SleepLogResponse>())!.DurationMinutes);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync("/api/sleep-logs/2026-11-20")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/sleep-logs/2026-11-20")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Editing_or_deleting_a_night_that_is_not_logged_returns_404()
+    {
+        await using var app = new DriftApiFactory();
+        var http = app.CreateClient();
+
+        var edit = await http.PutAsJsonAsync("/api/sleep-logs/2026-11-19", new { bedtime = "23:00", wakeTime = "07:00" });
+        var delete = await http.DeleteAsync("/api/sleep-logs/2026-11-19");
+
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_edit_that_breaks_the_rules_is_rejected_and_the_night_is_unchanged()
+    {
+        await using var app = new DriftApiFactory();
+        var http = app.CreateClient();
+        (await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-20", "23:00", "06:30"))).EnsureSuccessStatusCode();
+
+        var edit = await http.PutAsJsonAsync("/api/sleep-logs/2026-11-20", new { bedtime = "06:00", wakeTime = "06:10" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+        Assert.Equal(450, (await http.GetFromJsonAsync<SleepLogResponse>("/api/sleep-logs/2026-11-20"))!.DurationMinutes);
+    }
+
+    [Fact]
+    public async Task A_month_of_nights_can_be_listed_for_the_calendar_but_not_a_whole_year()
+    {
+        await using var app = new DriftApiFactory();
+        var http = app.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/sleep-logs?from=2026-11-01&to=2026-11-30")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync("/api/sleep-logs?from=2026-01-01&to=2026-11-30")).StatusCode);
+    }
 }

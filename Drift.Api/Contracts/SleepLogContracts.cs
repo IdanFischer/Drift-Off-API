@@ -13,6 +13,11 @@ public sealed record CreateSleepLogRequest(
     [Required] TimeOnly? Bedtime,
     [Required] TimeOnly? WakeTime);
 
+/// <summary>Edit a night that is already logged. The night itself comes from the URL.</summary>
+public sealed record UpdateSleepLogRequest(
+    [Required] TimeOnly? Bedtime,
+    [Required] TimeOnly? WakeTime);
+
 public sealed record SleepLogResponse(
     Guid Id,
     DateOnly NightOf,
