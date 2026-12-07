@@ -8,6 +8,7 @@ public class DriftDbContext(DbContextOptions<DriftDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<SleepGoal> SleepGoals => Set<SleepGoal>();
     public DbSet<SleepLog> SleepLogs => Set<SleepLog>();
+    public DbSet<Session> Sessions => Set<Session>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -17,6 +18,7 @@ public class DriftDbContext(DbContextOptions<DriftDbContext> options) : DbContex
             e.Property(u => u.Email).HasMaxLength(320);
             e.Property(u => u.DisplayName).HasMaxLength(80);
             e.Property(u => u.TimeZone).HasMaxLength(64);
+            e.Property(u => u.PasswordHash).HasMaxLength(200);
         });
 
         b.Entity<SleepGoal>(e =>
@@ -34,6 +36,13 @@ public class DriftDbContext(DbContextOptions<DriftDbContext> options) : DbContex
             // One log per night per user: the database enforces it even if the API has a bug.
             e.HasIndex(l => new { l.UserId, l.NightOf }).IsUnique();
             e.ToTable(t => t.HasCheckConstraint("ck_sleep_logs_woke_after_slept", "woke_at > slept_at"));
+        });
+
+        b.Entity<Session>(e =>
+        {
+            e.HasOne<User>().WithMany(u => u.Sessions).HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(s => s.TokenHash).HasMaxLength(64);
+            e.HasIndex(s => s.TokenHash).IsUnique(); // every request looks its session up by this
         });
 
         SeedData.Apply(b);

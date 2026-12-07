@@ -1,10 +1,34 @@
 @api = http://localhost:5080
 
+# Sign up (or log in) first, then paste the returned token here.
+@token = paste-a-token-here
+
+POST {{api}}/api/auth/sign-up
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "correct horse", "displayName": "Sam", "timeZone": "Asia/Jerusalem" }
+
+###
+
+POST {{api}}/api/auth/log-in
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "correct horse" }
+
+###
+
+GET {{api}}/api/auth/me
+Authorization: Bearer {{token}}
+
+###
+
 GET {{api}}/api/summary/today
+Authorization: Bearer {{token}}
 
 ###
 
 POST {{api}}/api/sleep-logs
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "nightOf": "2026-11-25", "bedtime": "22:48", "wakeTime": "06:30" }
@@ -12,3 +36,9 @@ Content-Type: application/json
 ###
 
 GET {{api}}/api/sleep-logs
+Authorization: Bearer {{token}}
+
+###
+
+POST {{api}}/api/auth/log-out
+Authorization: Bearer {{token}}

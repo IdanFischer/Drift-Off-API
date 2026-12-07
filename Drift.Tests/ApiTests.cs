@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Drift.Api.Contracts;
 using Drift.Infrastructure.Data;
@@ -35,6 +36,18 @@ public sealed class DriftApiFactory : WebApplicationFactory<Program>
             scope.ServiceProvider.GetRequiredService<DriftDbContext>().Database.EnsureCreated(); // applies the seed data
         });
     }
+
+    /// <summary>Signs up a fresh account in Jerusalem time and returns a client that sends its session token.</summary>
+    public async Task<HttpClient> SignedInClientAsync(string email = "sam@example.com", string password = "correct horse")
+    {
+        var http = CreateClient();
+        var response = await http.PostAsJsonAsync("/api/auth/sign-up",
+            new { email, password, displayName = "Sam", timeZone = "Asia/Jerusalem" });
+        response.EnsureSuccessStatusCode();
+        var session = await response.Content.ReadFromJsonAsync<SessionResponse>();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.Token);
+        return http;
+    }
 }
 
 public class ApiTests
@@ -45,7 +58,7 @@ public class ApiTests
     public async Task Logging_a_night_shows_up_on_the_home_summary()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         var created = await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-25", "22:48", "06:30"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -62,7 +75,7 @@ public class ApiTests
     public async Task The_same_night_cannot_be_logged_twice()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-25", "22:48", "06:30"));
         var again = await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-25", "23:30", "07:00"));
@@ -74,7 +87,7 @@ public class ApiTests
     public async Task Missing_fields_and_impossible_nights_return_400()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         var missing = await http.PostAsJsonAsync("/api/sleep-logs", new { nightOf = "2026-11-25" });
         var tooShort = await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-25", "06:10", "06:20"));
@@ -87,7 +100,7 @@ public class ApiTests
     public async Task List_returns_the_last_seven_nights_newest_first()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         foreach (var night in new[] { "2026-11-18", "2026-11-20", "2026-11-25" })
             (await http.PostAsJsonAsync("/api/sleep-logs", Night(night, "23:00", "06:30"))).EnsureSuccessStatusCode();
@@ -101,7 +114,7 @@ public class ApiTests
     public async Task A_night_can_be_read_edited_and_deleted_by_its_date()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
         (await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-20", "23:00", "06:30"))).EnsureSuccessStatusCode();
 
         var fetched = await http.GetFromJsonAsync<SleepLogResponse>("/api/sleep-logs/2026-11-20");
@@ -119,7 +132,7 @@ public class ApiTests
     public async Task Editing_or_deleting_a_night_that_is_not_logged_returns_404()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         var edit = await http.PutAsJsonAsync("/api/sleep-logs/2026-11-19", new { bedtime = "23:00", wakeTime = "07:00" });
         var delete = await http.DeleteAsync("/api/sleep-logs/2026-11-19");
@@ -132,7 +145,7 @@ public class ApiTests
     public async Task An_edit_that_breaks_the_rules_is_rejected_and_the_night_is_unchanged()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
         (await http.PostAsJsonAsync("/api/sleep-logs", Night("2026-11-20", "23:00", "06:30"))).EnsureSuccessStatusCode();
 
         var edit = await http.PutAsJsonAsync("/api/sleep-logs/2026-11-20", new { bedtime = "06:00", wakeTime = "06:10" });
@@ -145,7 +158,7 @@ public class ApiTests
     public async Task A_month_of_nights_can_be_listed_for_the_calendar_but_not_a_whole_year()
     {
         await using var app = new DriftApiFactory();
-        var http = app.CreateClient();
+        var http = await app.SignedInClientAsync();
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/sleep-logs?from=2026-11-01&to=2026-11-30")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync("/api/sleep-logs?from=2026-01-01&to=2026-11-30")).StatusCode);
