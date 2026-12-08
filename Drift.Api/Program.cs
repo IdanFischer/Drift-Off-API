@@ -1,7 +1,12 @@
 using System.Text.Json.Serialization;
+using Drift.Api.Auth;
 using Drift.Api.Services;
+using Drift.Core.Entities;
 using Drift.Infrastructure;
 using Drift.Infrastructure.Data;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -19,7 +24,16 @@ var connectionString = builder.Configuration.GetConnectionString("Drift")
 builder.Services.AddDriftDatabase(connectionString);
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<ICurrentUser, DemoCurrentUser>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, SessionCurrentUser>();
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>(); // salted PBKDF2, built into ASP.NET Core
+
+// Sign-in: a session token in the Authorization header (see SessionAuthenticationHandler).
+// Every endpoint needs a signed-in user unless it opts out with [AllowAnonymous].
+builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddScoped<UserContext>();
 
 const string WebOrigin = "web";
@@ -32,8 +46,8 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();                 // the spec, at /openapi/v1.json (the frontend generates its types from it)
-    app.MapScalarApiReference();      // interactive API docs, at /scalar
+    app.MapOpenApi().AllowAnonymous();             // the spec, at /openapi/v1.json (the frontend generates its types from it)
+    app.MapScalarApiReference().AllowAnonymous();  // interactive API docs, at /scalar
 
     // Apply pending migrations on start-up in development only. In production, migrations run as a deploy step.
     using var scope = app.Services.CreateScope();
@@ -43,8 +57,10 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseCors(WebOrigin);
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 app.Run();
 
