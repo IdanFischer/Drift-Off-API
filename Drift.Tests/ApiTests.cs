@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Drift.Api.Contracts;
 using Drift.Infrastructure.Data;
+using Drift.Infrastructure.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -18,12 +19,16 @@ public sealed class DriftApiFactory : WebApplicationFactory<Program>
 {
     // 9 AM in Jerusalem on Thu Nov 26 2026, the morning shown in the Figma frames.
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 11, 26, 7, 0, 0, TimeSpan.Zero));
+    public TestInbox Inbox { get; } = new();
     private readonly string _dbName = Guid.NewGuid().ToString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Drift", "Host=unused");
+        builder.UseSetting("Web:BaseUrl", "https://drift.test");
+        builder.UseSetting("Smtp:Host", "unused");
+        builder.UseSetting("Smtp:FromAddress", "drift@drift.test");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<DriftDbContext>>();
@@ -31,6 +36,8 @@ public sealed class DriftApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<DriftDbContext>(o => o.UseInMemoryDatabase(_dbName));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Inbox);
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<DriftDbContext>().Database.EnsureCreated(); // applies the seed data

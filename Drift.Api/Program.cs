@@ -4,6 +4,7 @@ using Drift.Api.Services;
 using Drift.Core.Entities;
 using Drift.Infrastructure;
 using Drift.Infrastructure.Data;
+using Drift.Infrastructure.Email;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +28,14 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, SessionCurrentUser>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>(); // salted PBKDF2, built into ASP.NET Core
+
+// Password reset emails, sent over SMTP by a background service.
+var smtp = builder.Configuration.GetSection("Smtp").Get<SmtpOptions>();
+if (string.IsNullOrEmpty(smtp?.Host) || string.IsNullOrEmpty(smtp.FromAddress))
+    throw new InvalidOperationException("Set Smtp:Host and Smtp:FromAddress (see appsettings.Development.json).");
+builder.Services.AddSingleton<IEmailSender>(new SmtpEmailSender(smtp));
+builder.Services.AddSingleton<PasswordResetMailer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordResetMailer>());
 
 // Sign-in: a session token in the Authorization header (see SessionAuthenticationHandler).
 // Every endpoint needs a signed-in user unless it opts out with [AllowAnonymous].

@@ -17,4 +17,5 @@ public class User
     public List<SleepGoal> Goals { get; set; } = [];
     public List<SleepLog> SleepLogs { get; set; } = [];
     public List<Session> Sessions { get; set; } = [];
+    public List<PasswordResetToken> PasswordResetTokens { get; set; } = [];
 }

@@ -18,8 +18,7 @@ public static class AccountRules
 
         if (!LooksLikeEmail(NormalizeEmail(email))) errors["email"] = ["Enter a valid email address."];
 
-        if (password.Length < MinPasswordLength) errors["password"] = [$"Password must be at least {MinPasswordLength} characters."];
-        else if (password.Length > MaxPasswordLength) errors["password"] = [$"Password can't be longer than {MaxPasswordLength} characters."];
+        if (PasswordProblem(password) is { } problem) errors["password"] = [problem];
 
         var name = displayName.Trim();
         if (name.Length == 0) errors["displayName"] = ["Enter your name."];
@@ -29,6 +28,12 @@ public static class AccountRules
 
         return errors;
     }
+
+    /// <summary>What's wrong with a new password, or null if it's fine. Used by sign-up and password reset.</summary>
+    public static string? PasswordProblem(string password) =>
+        password.Length < MinPasswordLength ? $"Password must be at least {MinPasswordLength} characters."
+        : password.Length > MaxPasswordLength ? $"Password can't be longer than {MaxPasswordLength} characters."
+        : null;
 
     /// <summary>
     /// A deliberately loose check: one @, something before it, a dotted domain after it, no spaces.

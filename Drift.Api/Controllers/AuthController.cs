@@ -21,6 +21,7 @@ public sealed class AuthController(
     DriftDbContext db,
     IPasswordHasher<User> hasher,
     ICurrentUser currentUser,
+    PasswordResetMailer resetMailer,
     TimeProvider clock) : ControllerBase
 {
     /// <summary>Create an account and sign it in. New accounts start with the default goal (7 hours, 23:00 to 06:30).</summary>
@@ -95,6 +96,62 @@ public sealed class AuthController(
         return ToResponse(session, token, user);
     }
 
+    /// <summary>
+    /// Email a link for choosing a new password. The answer is the same whether or not the address has an account,
+    /// so this can't be used to find out who uses Drift.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public IActionResult ForgotPassword(ForgotPasswordRequest request)
+    {
+        var email = AccountRules.NormalizeEmail(request.Email!);
+        if (!AccountRules.LooksLikeEmail(email)) return FieldProblem("email", "Enter a valid email address.");
+
+        resetMailer.Enqueue(email);
+        return Accepted();
+    }
+
+    /// <summary>
+    /// Set a new password with the token from the email. The link works once, and every device is signed out,
+    /// in case the old password was in someone else's hands. A bad, used or expired token gets a 410.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status410Gone)]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken ct)
+    {
+        // Checked before the token, so a password that's too short doesn't use up the link.
+        if (AccountRules.PasswordProblem(request.Password!) is { } problem) return FieldProblem("password", problem);
+
+        var hash = SessionTokens.Hash(request.Token!);
+        var now = clock.GetUtcNow();
+        var token = await db.PasswordResetTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == hash && t.ExpiresAt > now, ct);
+        if (token is null) return LinkGone();
+
+        var user = await db.Users
+            .Include(u => u.Sessions)
+            .Include(u => u.PasswordResetTokens)
+            .AsSplitQuery()
+            .SingleAsync(u => u.Id == token.UserId, ct);
+        user.PasswordHash = hasher.HashPassword(user, request.Password!);
+        db.Sessions.RemoveRange(user.Sessions);
+        db.PasswordResetTokens.RemoveRange(user.PasswordResetTokens);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another request used the link at the same moment and deleted the token first. Nothing was saved here.
+            return LinkGone();
+        }
+        return NoContent();
+    }
+
     /// <summary>The signed-in account. The web app calls this to check that its session is still valid.</summary>
     [HttpGet("me")]
     [ProducesResponseType<AccountResponse>(StatusCodes.Status200OK)]
@@ -137,6 +194,12 @@ public sealed class AuthController(
         db.Sessions.Add(session);
         return (session, token);
     }
+
+    private ActionResult FieldProblem(string field, string message) =>
+        ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { [field] = [message] }));
+
+    private ObjectResult LinkGone() =>
+        Problem(statusCode: StatusCodes.Status410Gone, title: "This link has expired or was already used.");
 
     private ObjectResult EmailTaken() =>
         Problem(statusCode: StatusCodes.Status409Conflict, title: "An account with that email already exists.");
