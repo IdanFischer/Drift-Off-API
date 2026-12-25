@@ -9,6 +9,7 @@ public class DriftDbContext(DbContextOptions<DriftDbContext> options) : DbContex
     public DbSet<SleepGoal> SleepGoals => Set<SleepGoal>();
     public DbSet<SleepLog> SleepLogs => Set<SleepLog>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -43,6 +44,13 @@ public class DriftDbContext(DbContextOptions<DriftDbContext> options) : DbContex
             e.HasOne<User>().WithMany(u => u.Sessions).HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.Property(s => s.TokenHash).HasMaxLength(64);
             e.HasIndex(s => s.TokenHash).IsUnique(); // every request looks its session up by this
+        });
+
+        b.Entity<PasswordResetToken>(e =>
+        {
+            e.HasOne<User>().WithMany(u => u.PasswordResetTokens).HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(t => t.TokenHash).HasMaxLength(64);
+            e.HasIndex(t => t.TokenHash).IsUnique();
         });
 
         SeedData.Apply(b);

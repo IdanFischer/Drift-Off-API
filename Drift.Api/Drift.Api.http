@@ -17,6 +17,21 @@ Content-Type: application/json
 
 ###
 
+POST {{api}}/api/auth/forgot-password
+Content-Type: application/json
+
+{ "email": "sam@example.com" }
+
+###
+
+# The token is in the emailed link. Local emails land in Mailpit: http://localhost:8025
+POST {{api}}/api/auth/reset-password
+Content-Type: application/json
+
+{ "token": "paste-the-token-from-the-link", "password": "new correct horse" }
+
+###
+
 GET {{api}}/api/auth/me
 Authorization: Bearer {{token}}
 

@@ -1,4 +1,4 @@
-# Local PostgreSQL for development: `docker compose up -d`
+# Local PostgreSQL and a test inbox for development: `docker compose up -d`
 name: drift-off   # keeps the same Docker volume (your existing data) as the old Drift-Off folder
 services:
   db:
@@ -15,6 +15,13 @@ services:
       test: ["CMD-SHELL", "pg_isready -U drift -d drift"]
       interval: 5s
       retries: 10
+
+  # Catches every email the API sends, so nothing leaves your machine. Read them at http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # inbox
 
 volumes:
   drift-db:

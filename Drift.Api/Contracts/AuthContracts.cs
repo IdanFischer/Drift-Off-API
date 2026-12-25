@@ -13,6 +13,13 @@ public sealed record LogInRequest(
     [Required] string? Email,
     [Required] string? Password);
 
+public sealed record ForgotPasswordRequest([Required] string? Email);
+
+/// <summary>Choose a new password with the token from an emailed link.</summary>
+public sealed record ResetPasswordRequest(
+    [Required] string? Token,
+    [Required] string? Password);
+
 public sealed record AccountResponse(Guid Id, string Email, string DisplayName, string TimeZone, DateTimeOffset CreatedAt);
 
 /// <summary>
